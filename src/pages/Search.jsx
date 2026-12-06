@@ -1,7 +1,12 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
 import PlaceCard from "../components/ui/PlaceCard";
 import FilterButton from "../components/ui/FilterButton";
-import { FiSearch, FiChevronRight, FiChevronLeft } from "react-icons/fi";
+import {
+  FiSearch,
+  FiChevronRight,
+  FiChevronLeft,
+  FiCheck,
+} from "react-icons/fi";
 import { FaUtensils, FaCoffee, FaShoppingBag } from "react-icons/fa";
 import placesData from "../data/places.json";
 
@@ -12,6 +17,16 @@ const CATEGORY_MAP = {
 };
 
 const PAGE_SIZE = 12;
+
+// Hide places with no real name
+const knownPlaces = placesData.filter(
+  (p) => p.name && p.name.trim().toLowerCase() !== "unknown",
+);
+
+// Unique list of cities for the region menu
+const CITIES = [...new Set(knownPlaces.map((p) => p.city))]
+  .filter(Boolean)
+  .sort((a, b) => a.localeCompare(b, "ar"));
 
 const toArabic = (n) => n.toLocaleString("ar-SA");
 
@@ -89,15 +104,40 @@ export default function Search() {
   const [activeFilter, setActiveFilter] = useState("type");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
+  const [selectedCity, setSelectedCity] = useState(null);
+  const [regionOpen, setRegionOpen] = useState(false);
+  const regionRef = useRef(null);
+
+  // Close the region menu on outside click or Escape
+  useEffect(() => {
+    if (!regionOpen) return;
+
+    const handleClick = (e) => {
+      if (regionRef.current && !regionRef.current.contains(e.target)) {
+        setRegionOpen(false);
+      }
+    };
+    const handleKey = (e) => {
+      if (e.key === "Escape") setRegionOpen(false);
+    };
+
+    document.addEventListener("mousedown", handleClick);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleClick);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [regionOpen]);
 
   const filteredPlaces = useMemo(() => {
     const q = query.trim();
-    let list = placesData.filter(
+    let list = knownPlaces.filter(
       (p) =>
-        !q ||
-        p.name.includes(q) ||
-        p.city.includes(q) ||
-        CATEGORY_MAP[p.category]?.label.includes(q),
+        (!selectedCity || p.city === selectedCity) &&
+        (!q ||
+          p.name.includes(q) ||
+          p.city.includes(q) ||
+          CATEGORY_MAP[p.category]?.label.includes(q)),
     );
 
     if (activeFilter === "rating") {
@@ -106,7 +146,7 @@ export default function Search() {
       );
     }
     return list;
-  }, [query, activeFilter]);
+  }, [query, activeFilter, selectedCity]);
 
   const totalPages = Math.max(1, Math.ceil(filteredPlaces.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -127,6 +167,13 @@ export default function Search() {
 
   const handleFilterChange = (filter) => {
     setActiveFilter(filter);
+    setRegionOpen(false);
+    setPage(1);
+  };
+
+  const handleCitySelect = (city) => {
+    setSelectedCity(city);
+    setRegionOpen(false);
     setPage(1);
   };
 
@@ -157,11 +204,42 @@ export default function Search() {
             active={activeFilter === "type"}
             onClick={() => handleFilterChange("type")}
           />
-          <FilterButton
-            label="المنطقة"
-            active={activeFilter === "region"}
-            onClick={() => handleFilterChange("region")}
-          />
+
+          <div className="relative" ref={regionRef}>
+            <FilterButton
+              label={selectedCity ?? "المنطقة"}
+              active={regionOpen || !!selectedCity}
+              onClick={() => setRegionOpen((open) => !open)}
+            />
+
+            {regionOpen && (
+              <div
+                role="listbox"
+                className="absolute right-0 top-full mt-2 z-20 w-56 max-h-72 overflow-y-auto bg-white rounded-2xl shadow-lg py-2"
+              >
+                {[null, ...CITIES].map((city) => {
+                  const selected = city === selectedCity;
+                  return (
+                    <button
+                      key={city ?? "all"}
+                      role="option"
+                      aria-selected={selected}
+                      onClick={() => handleCitySelect(city)}
+                      className={`w-full flex items-center justify-between px-4 py-2.5 text-sm text-right transition-colors hover:bg-gray-50 ${
+                        selected
+                          ? "text-[#6B5AED] font-semibold"
+                          : "text-gray-700"
+                      }`}
+                    >
+                      <span>{city ?? "كل المناطق"}</span>
+                      {selected && <FiCheck className="w-4 h-4" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           <FilterButton
             label="الأعلى تقييماً"
             active={activeFilter === "rating"}
