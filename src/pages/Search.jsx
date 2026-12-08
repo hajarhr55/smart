@@ -1,6 +1,7 @@
 import { useState, useMemo, useRef, useEffect } from "react";
 import PlaceCard from "../components/ui/PlaceCard";
 import FilterButton from "../components/ui/FilterButton";
+import { useSearchParams } from "react-router";
 import {
   FiSearch,
   FiChevronRight,
@@ -101,12 +102,33 @@ function Pagination({ page, totalPages, onChange }) {
 }
 
 export default function Search() {
-  const [activeFilter, setActiveFilter] = useState("type");
-  const [query, setQuery] = useState("");
-  const [page, setPage] = useState(1);
-  const [selectedCity, setSelectedCity] = useState(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const activeFilter = searchParams.get("sort") || "type";
+  const query = searchParams.get("q") || "";
+  const selectedCity = searchParams.get("city");
+  const page = Math.max(1, Number(searchParams.get("page")) || 1);
   const [regionOpen, setRegionOpen] = useState(false);
   const regionRef = useRef(null);
+
+  const updateParams = (updates) => {
+    setSearchParams(
+      (prev) => {
+        const params = new URLSearchParams(prev);
+
+        Object.entries(updates).forEach(([key, value]) => {
+          if (value === null || value === "") {
+            params.delete(key);
+          } else {
+            params.set(key, String(value));
+          }
+        });
+
+        return params;
+      },
+      { replace: true },
+    );
+  };
 
   // Close the region menu on outside click or Escape
   useEffect(() => {
@@ -161,24 +183,32 @@ export default function Search() {
   );
 
   const handleQueryChange = (e) => {
-    setQuery(e.target.value);
-    setPage(1);
+    updateParams({
+      q: e.target.value,
+      page: 1,
+    });
   };
 
   const handleFilterChange = (filter) => {
-    setActiveFilter(filter);
+    updateParams({
+      sort: filter === "type" ? null : filter,
+      page: 1,
+    });
+
     setRegionOpen(false);
-    setPage(1);
   };
 
   const handleCitySelect = (city) => {
-    setSelectedCity(city);
+    updateParams({
+      city,
+      page: 1,
+    });
+
     setRegionOpen(false);
-    setPage(1);
   };
 
   const handlePageChange = (n) => {
-    setPage(n);
+    updateParams({ page: n });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
